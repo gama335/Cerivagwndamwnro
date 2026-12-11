@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agendamento de Espaços | CER IV</title>
+<style>
+:root{--navy:#123b5d;--blue:#176b9b;--light:#eef5f9;--ink:#183247;--muted:#627787;--line:#d8e3ea;--green:#198754;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:#f3f7fa;color:var(--ink);font:15px Arial,sans-serif}
+header{background:linear-gradient(120deg,var(--navy),var(--blue));color:white;padding:28px 18px}
+.wrap{max-width:1050px;margin:auto;padding:0 16px}header h1{margin:0 0 7px;font-size:25px}header p{margin:0;opacity:.9}
+main{padding:22px 0 40px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 4px 14px #153d5810}
+h2{font-size:18px;margin:0 0 16px;color:var(--navy)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+label{display:block;font-weight:700;font-size:13px;margin-bottom:6px}input,select,textarea{width:100%;padding:11px;border:1px solid #cbd8e1;border-radius:8px;font:inherit;background:white;color:var(--ink)}
+textarea{min-height:76px;resize:vertical}.full{grid-column:1/-1}
+button{border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+.primary{background:var(--blue);color:white}.secondary{background:#e7f0f5;color:var(--navy)}.danger{background:#fff0ef;color:var(--red);padding:7px 10px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.filters select{max-width:250px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase}
+.empty{text-align:center;color:var(--muted);padding:25px}.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+.status{display:inline-block;border-radius:20px;padding:4px 8px;background:#e9f5ee;color:var(--green);font-size:12px;font-weight:700}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.panel{padding:15px}header h1{font-size:21px}table{min-width:700px}.table-scroll{overflow-x:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Agenda de Espaços — CER IV</h1><p>Controle de agendamentos do Auditório, Sala de Vídeo e Sala da UFS</p></div></header>
+<main class="wrap">
+<section class="panel">
+<h2>Novo agendamento</h2>
+<form id="bookingForm">
+<div class="grid">
+<div><label for="room">Espaço</label><select id="room" required><option value="">Selecione</option><option>Auditório</option><option>Sala de Vídeo</option><option>Sala da UFS</option></select></div>
+<div><label for="date">Data</label><input id="date" type="date" required></div>
+<div><label for="start">Horário inicial</label><input id="start" type="time" required></div>
+<div><label for="end">Horário final</label><input id="end" type="time" required></div>
+<div><label for="person">Responsável pelo agendamento</label><input id="person" type="text" placeholder="Nome completo" required></div>
+<div><label for="sector">Setor / Coordenação</label><input id="sector" type="text" placeholder="Setor solicitante" required></div>
+<div class="full"><label for="purpose">Finalidade / Evento</label><textarea id="purpose" placeholder="Informe o motivo da utilização do espaço" required></textarea></div>
+</div>
+<div class="actions"><button class="primary" type="submit">Salvar agendamento</button><button class="secondary" type="reset">Limpar formulário</button></div>
+<p class="note" id="feedback" role="status">Antes de salvar, confira se o espaço está livre no dia e horário desejados.</p>
+</form>
+</section>
+<section class="panel">
+<h2>Agendamentos registrados</h2>
+<div class="filters"><select id="filterRoom"><option value="">Todos os espaços</option><option>Auditório</option><option>Sala de Vídeo</option><option>Sala da UFS</option></select><input id="filterDate" type="date" aria-label="Filtrar por data"><button class="secondary" id="clearFilters" type="button">Limpar filtros</button></div>
+<div class="table-scroll"><table><thead><tr><th>Data</th><th>Horário</th><th>Espaço</th><th>Responsável / Setor</th><th>Finalidade</th><th>Ação</th></tr></thead><tbody id="bookingRows"></tbody></table></div>
+<div class="actions"><button class="secondary" id="exportCsv" type="button">Exportar planilha (CSV)</button><button class="secondary" id="print" type="button">Imprimir agenda</button></div>
+<p class="note">Importante: esta versão salva os registros somente neste navegador e neste aparelho. Para que todos os funcionários consultem e atualizem a mesma agenda por um link compartilhado, será necessário publicar o sistema em uma hospedagem com banco de dados.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='ceriv_agenda_espacos_v1';
+let bookings=JSON.parse(localStorage.getItem(KEY)||'[]');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const save=()=>localStorage.setItem(KEY,JSON.stringify(bookings));
+const dateBR=d=>{const [y,m,day]=d.split('-');return `${day}/${m}/${y}`};
+function render(){
+ const room=$('filterRoom').value, date=$('filterDate').value;
+ const rows=bookings.filter(b=>(!room||b.room===room)&&(!date||b.date===date)).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+ $('bookingRows').innerHTML=rows.length?rows.map(b=>`<tr><td>${dateBR(b.date)}</td><td>${b.start} às ${b.end}</td><td><strong>${esc(b.room)}</strong></td><td>${esc(b.person)}<br><span style="color:#627787">${esc(b.sector)}</span></td><td>${esc(b.purpose)}</td><td><button class="danger" data-delete="${b.id}" type="button">Excluir</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Nenhum agendamento encontrado.</td></tr>';
+}
+$('bookingForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const b={id:Date.now().toString(),room:$('room').value,date:$('date').value,start:$('start').value,end:$('end').value,person:$('person').value.trim(),sector:$('sector').value.trim(),purpose:$('purpose').value.trim()};
+ if(b.end<=b.start){$('feedback').textContent='O horário final deve ser posterior ao horário inicial.';return}
+ const conflict=bookings.find(x=>x.room===b.room&&x.date===b.date&&b.start<x.end&&b.end>x.start);
+ if(conflict){$('feedback').textContent=`Conflito: ${b.room} já está reservado das ${conflict.start} às ${conflict.end}.`;return}
+ bookings.push(b);save();render();$('bookingForm').reset();$('feedback').textContent='Agendamento salvo com sucesso neste aparelho.';
+});
+$('bookingRows').addEventListener('click',e=>{
+ const id=e.target.dataset.delete;if(!id)return;
+ if(confirm('Deseja excluir este agendamento?')){bookings=bookings.filter(b=>b.id!==id);save();render()}
+});
+$('filterRoom').addEventListener('change',render);$('filterDate').addEventListener('change',render);
+$('clearFilters').addEventListener('click',()=>{$('filterRoom').value='';$('filterDate').value='';render()});
+$('print').addEventListener('click',()=>window.print());
+$('exportCsv').addEventListener('click',()=>{
+ const head=['Data','Início','Fim','Espaço','Responsável','Setor','Finalidade'];
+ const lines=[head,...bookings.map(b=>[b.date,b.start,b.end,b.room,b.person,b.sector,b.purpose])];
+ const csv='\uFEFF'+lines.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='agenda_cer_iv.csv';a.click();URL.revokeObjectURL(a.href);
+});
+render();
+</script>
+</body></html>
